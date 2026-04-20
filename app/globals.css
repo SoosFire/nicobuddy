@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+@theme {
+  --color-nicotine: oklch(0.72 0.18 55);
+  --color-sleep: oklch(0.55 0.2 285);
+  --color-food: oklch(0.72 0.17 150);
+  --color-workout: oklch(0.65 0.18 240);
+  --color-energy: oklch(0.82 0.17 95);
+  --color-checkin: oklch(0.68 0.22 0);
+  --color-surface: oklch(0.18 0.01 285);
+  --color-surface-2: oklch(0.23 0.01 285);
+  --color-surface-3: oklch(0.28 0.01 285);
+  --color-border: oklch(0.3 0.01 285);
+  --color-text: oklch(0.96 0.005 285);
+  --color-text-muted: oklch(0.7 0.01 285);
+  --color-text-dim: oklch(0.55 0.01 285);
+
+  --font-sans: ui-sans-serif, -apple-system, "SF Pro", "Inter", system-ui, sans-serif;
+  --font-rounded: ui-rounded, "SF Pro Rounded", "SF Pro", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    min-height: 100dvh;
+  }
+  input,
+  button,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+  button {
+    cursor: pointer;
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--color-checkin) 40%, transparent);
+  }
+}
+
+@layer utilities {
+  .card {
+    background: var(--color-surface-2);
+    border-radius: 1.25rem;
+    padding: 1rem;
+    border: 1px solid var(--color-border);
+  }
+  .tile {
+    background: var(--color-surface-3);
+    border-radius: 0.75rem;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  .rounded-display {
+    font-family: var(--font-rounded);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+}
+
+/* Safe area padding for iOS home bar */
+.pb-safe {
+  padding-bottom: calc(env(safe-area-inset-bottom) + 0.75rem);
+}
+.pt-safe {
+  padding-top: calc(env(safe-area-inset-top) + 0.5rem);
+}
