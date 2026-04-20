@@ -78,7 +78,7 @@ function TabLink({
   icon,
   label,
 }: {
-  href: "/" | "/history" | "/settings";
+  href: string;
   icon: string;
   label: string;
 }) {
