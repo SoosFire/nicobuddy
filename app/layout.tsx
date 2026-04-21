@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import Link from "next/link";
 import { cookies } from "next/headers";
 import { jwtVerify } from "jose";
 import "./globals.css";
+import { TabBar } from "@/components/TabBar";
 
 export const metadata: Metadata = {
   title: "NicoBuddy",
@@ -19,7 +19,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#0b0b10",
+  themeColor: "#242430",
 };
 
 async function checkAuth(): Promise<boolean> {
@@ -52,46 +52,5 @@ export default async function RootLayout({
         </div>
       </body>
     </html>
-  );
-}
-
-function TabBar() {
-  return (
-    <nav
-      className="sticky bottom-0 w-full pb-safe pt-2 px-2 backdrop-blur-xl z-40"
-      style={{
-        background: "color-mix(in oklch, var(--color-surface) 85%, transparent)",
-        borderTop: "1px solid var(--color-border)",
-      }}
-    >
-      <div className="max-w-xl mx-auto grid grid-cols-3 gap-1">
-        <TabLink href="/" icon="📋" label="I dag" />
-        <TabLink href="/history" icon="📅" label="Historik" />
-        <TabLink href="/settings" icon="⚙️" label="Indstillinger" />
-      </div>
-    </nav>
-  );
-}
-
-function TabLink({
-  href,
-  icon,
-  label,
-}: {
-  href: string;
-  icon: string;
-  label: string;
-}) {
-  return (
-    <Link
-      href={href}
-      className="flex flex-col items-center py-1 text-xs font-medium rounded-xl"
-      style={{ color: "var(--color-text-muted)" }}
-    >
-      <span className="text-xl" aria-hidden>
-        {icon}
-      </span>
-      {label}
-    </Link>
   );
 }

@@ -1,167 +1,116 @@
+import { CheckCircle2, Leaf, Sparkles } from "lucide-react";
 import {
-  entryMg,
   NICOTINE_DISPLAY,
-  NICOTINE_ICON,
-  totalNicotineMg,
   WORKOUT_DISPLAY,
+  entryMg,
+  totalNicotineMg,
   type DailyLog,
   type WorkoutType,
 } from "@/lib/types";
 import { formatTime } from "@/lib/dates";
-import { Card, energyColor } from "./ui";
+import { Card, MetricDot } from "./ui";
 
 export function DayDetail({ log }: { log: DailyLog }) {
   const total = totalNicotineMg(log);
-  const sortedEntries = [...log.nicotineEntries].sort((a, b) =>
+  const sorted = [...log.nicotineEntries].sort((a, b) =>
     a.timestamp.localeCompare(b.timestamp),
   );
 
   return (
-    <div className="p-4 space-y-4 pb-10">
+    <div className="p-4 space-y-3 pb-10">
       {/* Summary */}
-      <div
-        className="p-5 rounded-3xl"
-        style={{
-          background:
-            "linear-gradient(135deg, color-mix(in oklch, var(--color-nicotine) 22%, transparent), color-mix(in oklch, var(--color-nicotine) 5%, transparent))",
-        }}
-      >
-        <div className="flex items-center justify-between mb-1">
-          <span
-            className="text-xs font-semibold uppercase tracking-wider"
-            style={{ color: "var(--color-text-muted)" }}
-          >
+      <Card>
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-fg-muted)]">
             Total nikotin
           </span>
           {log.checkedInAt && (
-            <span className="text-xs font-semibold text-green-400">
-              ✓ Checked in
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--color-success)]">
+              <CheckCircle2 size={13} /> Checked in
             </span>
           )}
         </div>
-        <div className="flex items-baseline gap-1">
-          <span
-            className="rounded-display num"
-            style={{ fontSize: "3rem", lineHeight: 1 }}
-          >
-            {total.toFixed(0)}
-          </span>
-          <span
-            className="text-xl font-semibold"
-            style={{ color: "var(--color-text-muted)" }}
-          >
-            mg
-          </span>
+        <div className="flex items-baseline gap-2">
+          <span className="display num text-5xl">{total.toFixed(0)}</span>
+          <span className="text-lg text-[var(--color-fg-muted)]">mg</span>
         </div>
-      </div>
+      </Card>
 
-      {/* Nicotine entries */}
-      <Card title="Entries" icon="🍃" tint="var(--color-nicotine)">
-        {sortedEntries.length === 0 ? (
-          <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
-            Ingen entries
-          </p>
+      <Card title="Entries">
+        {sorted.length === 0 ? (
+          <p className="text-sm text-[var(--color-fg-dim)]">Ingen entries</p>
         ) : (
-          sortedEntries.map((e, i) => (
-            <div
-              key={e.id}
-              className="flex items-center gap-3 py-2"
-              style={{
-                borderBottom:
-                  i < sortedEntries.length - 1
-                    ? "1px solid var(--color-border)"
-                    : undefined,
-              }}
-            >
-              <span
-                className="w-6 text-center"
-                aria-hidden
-                style={{ color: "var(--color-nicotine)" }}
+          <div>
+            {sorted.map((e, i) => (
+              <div
+                key={e.id}
+                className={`flex items-center gap-3 py-2.5 ${i < sorted.length - 1 ? "border-b border-[var(--color-border)]" : ""}`}
               >
-                {NICOTINE_ICON[e.type]}
-              </span>
-              <span className="text-sm font-medium flex-1">
-                {NICOTINE_DISPLAY[e.type]}
-              </span>
-              <span
-                className="text-xs num"
-                style={{ color: "var(--color-text-muted)" }}
-              >
-                {formatTime(e.timestamp)}
-              </span>
-              <span
-                className="text-xs num w-16 text-right"
-                style={{ color: "var(--color-text-muted)" }}
-              >
-                {e.quantity} × {e.mgPerUnit.toFixed(1)}
-              </span>
-              <span className="text-sm font-semibold num w-14 text-right">
-                {entryMg(e).toFixed(0)} mg
-              </span>
-            </div>
-          ))
+                <Leaf size={14} className="text-[var(--color-fg-dim)]" />
+                <span className="text-sm font-medium flex-1">
+                  {NICOTINE_DISPLAY[e.type]}
+                </span>
+                <span className="text-xs num text-[var(--color-fg-dim)]">
+                  {formatTime(e.timestamp)}
+                </span>
+                <span className="text-xs num text-[var(--color-fg-muted)] w-16 text-right">
+                  {e.quantity} × {e.mgPerUnit.toFixed(1)}
+                </span>
+                <span className="text-sm font-semibold num w-14 text-right">
+                  {entryMg(e).toFixed(0)}
+                  <span className="text-[var(--color-fg-dim)] font-normal"> mg</span>
+                </span>
+              </div>
+            ))}
+          </div>
         )}
       </Card>
 
-      <Card title="Søvn" icon="🌙" tint="var(--color-sleep)">
-        <div className="grid grid-cols-3 gap-3">
-          <Metric label="Timer" value={log.sleepHours != null ? log.sleepHours.toFixed(1) : null} />
-          <Metric label="I seng" value={log.bedTime ? formatTime(log.bedTime) : null} />
-          <Metric label="Vågnede" value={log.wakeTime ? formatTime(log.wakeTime) : null} />
+      <Card title="Søvn">
+        <div className="grid grid-cols-3 gap-4">
+          <MetricDot
+            label="Timer"
+            value={log.sleepHours != null ? log.sleepHours.toFixed(1) : "—"}
+          />
+          <MetricDot label="I seng" value={log.bedTime ? formatTime(log.bedTime) : "—"} />
+          <MetricDot label="Vågnede" value={log.wakeTime ? formatTime(log.wakeTime) : "—"} />
         </div>
       </Card>
 
-      <Card title="Mad & Træning" icon="🍴" tint="var(--color-food)">
-        <div className="grid grid-cols-3 gap-3">
-          <Metric label="Kcal" value={log.calories != null ? String(log.calories) : null} />
-          <Metric label="Protein" value={log.protein != null ? `${log.protein}g` : null} />
-          <Metric label="Træning" value={log.workoutType ? WORKOUT_DISPLAY[log.workoutType as WorkoutType] : null} />
+      <Card title="Mad & Træning">
+        <div className="grid grid-cols-3 gap-4">
+          <MetricDot
+            label="Kcal"
+            value={log.calories != null ? String(log.calories) : "—"}
+          />
+          <MetricDot
+            label="Protein"
+            value={log.protein != null ? `${log.protein}g` : "—"}
+          />
+          <MetricDot
+            label="Træning"
+            value={log.workoutType ? WORKOUT_DISPLAY[log.workoutType as WorkoutType] : "—"}
+          />
         </div>
       </Card>
 
-      <Card title="Energi" icon="⚡" tint="var(--color-energy)">
-        <div className="flex items-baseline gap-1">
-          <span
-            className="rounded-display num"
-            style={{ fontSize: "2.5rem", color: energyColor(log.energyLevel), lineHeight: 1 }}
-          >
-            {log.energyLevel}
-          </span>
-          <span className="text-lg font-semibold" style={{ color: "var(--color-text-muted)" }}>
-            /10
-          </span>
+      <Card title="Energi">
+        <div className="flex items-baseline gap-2">
+          <span className="display num text-4xl">{log.energyLevel}</span>
+          <span className="text-lg text-[var(--color-fg-muted)]">/10</span>
         </div>
       </Card>
 
       {log.claudeResponse && (
-        <Card title="Coach" icon="✨" tint="var(--color-checkin)">
+        <Card
+          title="Coach"
+          action={<Sparkles size={14} className="text-[var(--color-accent)]" />}
+        >
           <div className="whitespace-pre-wrap text-[15px] leading-relaxed">
             {log.claudeResponse}
           </div>
         </Card>
       )}
-    </div>
-  );
-}
-
-function Metric({ label, value }: { label: string; value: string | null }) {
-  return (
-    <div>
-      <div
-        className="text-[10px] uppercase tracking-wider font-semibold"
-        style={{ color: "var(--color-text-muted)" }}
-      >
-        {label}
-      </div>
-      <div
-        className="rounded-display num mt-0.5"
-        style={{
-          fontSize: "1.25rem",
-          color: value ? "var(--color-text)" : "var(--color-text-dim)",
-        }}
-      >
-        {value ?? "—"}
-      </div>
     </div>
   );
 }

@@ -1,7 +1,24 @@
 "use client";
 
-import { useState, useTransition, useEffect } from "react";
-import { Card, Chip, energyColor } from "./ui";
+import { useEffect, useRef, useState } from "react";
+import {
+  Bed,
+  Check,
+  CheckCircle2,
+  Dumbbell,
+  Heart,
+  Leaf,
+  Loader2,
+  MessageSquareText,
+  MoonStar,
+  Plus,
+  Send,
+  Sun,
+  Trash2,
+  Utensils,
+  Zap,
+} from "lucide-react";
+import { Card, Chip, PrimaryButton, Tile } from "./ui";
 import { NicotineModal } from "./NicotineModal";
 import { CoachModal } from "./CoachModal";
 import {
@@ -9,21 +26,21 @@ import {
   deleteEntry,
   runCheckIn,
   setLogField,
-  updateEntry,
 } from "@/app/actions";
 import {
-  entryMg,
   NICOTINE_DISPLAY,
-  NICOTINE_ICON,
-  totalNicotineMg,
   WORKOUT_DISPLAY,
   WORKOUT_TYPES,
+  entryMg,
+  totalNicotineMg,
   type DailyLog,
   type NicotineEntry,
   type Settings,
   type WorkoutType,
 } from "@/lib/types";
 import { formatTime } from "@/lib/dates";
+
+type Saving = "idle" | "saving" | "saved";
 
 export function Dashboard({
   initialLog,
@@ -33,14 +50,12 @@ export function Dashboard({
   settings: Settings;
 }) {
   const [log, setLog] = useState<DailyLog>(initialLog);
-  const [pending, startTransition] = useTransition();
+  const [saving, setSaving] = useState<Saving>("idle");
   const [checkingIn, setCheckingIn] = useState(false);
   const [modalEntry, setModalEntry] = useState<NicotineEntry | "new" | null>(null);
-  const [coachOpen, setCoachOpen] = useState(false);
-  const [coachText, setCoachText] = useState("");
+  const [coach, setCoach] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Local drafts for text inputs (debounced save)
   const [caloriesDraft, setCaloriesDraft] = useState(
     log.calories != null ? String(log.calories) : "",
   );
@@ -48,17 +63,40 @@ export function Dashboard({
     log.protein != null ? String(log.protein) : "",
   );
 
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  function flashSaved() {
+    setSaving("saved");
+    if (savedTimer.current) clearTimeout(savedTimer.current);
+    savedTimer.current = setTimeout(() => setSaving("idle"), 1200);
+  }
+
+  async function save(
+    patch: Parameters<typeof setLogField>[1],
+    optimistic?: () => void,
+  ) {
+    setError(null);
+    optimistic?.();
+    setSaving("saving");
+    try {
+      await setLogField(log.date, patch);
+      flashSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Kunne ikke gemme");
+      setSaving("idle");
+    }
+  }
+
+  // Debounced save for text fields
   useEffect(() => {
+    const cal = parseIntOrNull(caloriesDraft);
+    const pro = parseIntOrNull(proteinDraft);
+    if (cal === log.calories && pro === log.protein) return;
     const t = setTimeout(() => {
-      const cal = caloriesDraft === "" ? null : Number(caloriesDraft);
-      const pro = proteinDraft === "" ? null : Number(proteinDraft);
-      if (cal !== log.calories || pro !== log.protein) {
-        startTransition(() => {
-          void setLogField(log.date, { calories: cal, protein: pro });
-        });
-        setLog((l) => ({ ...l, calories: cal, protein: pro }));
-      }
-    }, 500);
+      save(
+        { calories: cal, protein: pro },
+        () => setLog((l) => ({ ...l, calories: cal, protein: pro })),
+      );
+    }, 600);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [caloriesDraft, proteinDraft]);
@@ -66,79 +104,82 @@ export function Dashboard({
   const total = totalNicotineMg(log);
   const isCheckedIn = !!log.checkedInAt;
 
-  function quickAddNicotine(type: "snus" | "gum") {
+  async function quickAdd(type: "snus" | "gum") {
     const mgPerUnit =
       type === "snus" ? settings.defaultSnusMg : settings.defaultGumMg;
-    const optimistic: NicotineEntry = {
-      id: crypto.randomUUID(),
+    const id = crypto.randomUUID();
+    const entry: NicotineEntry = {
+      id,
       timestamp: new Date().toISOString(),
       type,
       mgPerUnit,
       quantity: 1,
     };
-    setLog((l) => ({
-      ...l,
-      nicotineEntries: [...l.nicotineEntries, optimistic],
-    }));
-    if (navigator.vibrate) navigator.vibrate(10);
-    startTransition(() => {
-      void addEntry(log.date, { type, mgPerUnit, quantity: 1 });
-    });
+    setLog((l) => ({ ...l, nicotineEntries: [...l.nicotineEntries, entry] }));
+    if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+      navigator.vibrate?.(8);
+    }
+    setSaving("saving");
+    try {
+      await addEntry(log.date, entry);
+      flashSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Kunne ikke tilføje");
+      setLog((l) => ({
+        ...l,
+        nicotineEntries: l.nicotineEntries.filter((e) => e.id !== id),
+      }));
+      setSaving("idle");
+    }
   }
 
-  function handleDeleteEntry(entryId: string) {
+  async function handleDelete(entryId: string) {
+    const prev = log.nicotineEntries;
     setLog((l) => ({
       ...l,
       nicotineEntries: l.nicotineEntries.filter((e) => e.id !== entryId),
     }));
-    startTransition(() => {
-      void deleteEntry(log.date, entryId);
-    });
+    setSaving("saving");
+    try {
+      await deleteEntry(log.date, entryId);
+      flashSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Kunne ikke slette");
+      setLog((l) => ({ ...l, nicotineEntries: prev }));
+      setSaving("idle");
+    }
   }
 
   function setSleepNow(field: "bedTime" | "wakeTime") {
     const iso = new Date().toISOString();
-    const next = { ...log, [field]: iso };
+    const next = { ...log, [field]: iso } as DailyLog;
     next.sleepHours = computeHours(next.bedTime, next.wakeTime);
-    setLog(next);
-    startTransition(() => {
-      void setLogField(log.date, {
-        [field]: iso,
-        sleepHours: next.sleepHours,
-      });
-    });
+    save(
+      { [field]: iso, sleepHours: next.sleepHours },
+      () => setLog(next),
+    );
   }
 
-  function setSleepTime(field: "bedTime" | "wakeTime", timeStr: string) {
-    // timeStr is HH:mm — anchor to log's date (today)
-    if (!timeStr) return;
-    const [h, m] = timeStr.split(":").map(Number);
+  function setSleepTime(field: "bedTime" | "wakeTime", hhmm: string) {
+    if (!hhmm) return;
+    const [h, m] = hhmm.split(":").map(Number);
     const d = new Date(log.date + "T00:00:00");
     d.setHours(h ?? 0, m ?? 0, 0, 0);
     const iso = d.toISOString();
-    const next = { ...log, [field]: iso };
+    const next = { ...log, [field]: iso } as DailyLog;
     next.sleepHours = computeHours(next.bedTime, next.wakeTime);
-    setLog(next);
-    startTransition(() => {
-      void setLogField(log.date, {
-        [field]: iso,
-        sleepHours: next.sleepHours,
-      });
-    });
+    save(
+      { [field]: iso, sleepHours: next.sleepHours },
+      () => setLog(next),
+    );
   }
 
   function setWorkout(w: WorkoutType | null) {
-    setLog((l) => ({ ...l, workoutType: w }));
-    startTransition(() => {
-      void setLogField(log.date, { workoutType: w });
-    });
+    save({ workoutType: w }, () => setLog((l) => ({ ...l, workoutType: w })));
   }
 
   function setEnergy(v: number) {
-    setLog((l) => ({ ...l, energyLevel: v }));
-    startTransition(() => {
-      void setLogField(log.date, { energyLevel: v });
-    });
+    save({ energyLevel: v }, () => setLog((l) => ({ ...l, energyLevel: v })));
   }
 
   async function handleCheckIn() {
@@ -152,142 +193,94 @@ export function Dashboard({
         claudeResponse: res.response,
         checkedInAt: new Date().toISOString(),
       }));
-      setCoachText(res.response);
-      setCoachOpen(true);
+      setCoach(res.response);
     } else {
       setError(res.error);
     }
   }
 
   return (
-    <div className="pb-40">
-      {/* Hero */}
-      <div
-        className="mx-4 mt-4 p-5 rounded-3xl border relative overflow-hidden"
-        style={{
-          background:
-            "linear-gradient(135deg, color-mix(in oklch, var(--color-nicotine) 28%, transparent), color-mix(in oklch, var(--color-nicotine) 8%, transparent))",
-          borderColor: "color-mix(in oklch, var(--color-nicotine) 25%, transparent)",
-        }}
-      >
-        <div className="flex items-center justify-between mb-1">
-          <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--color-text-muted)" }}>
+    <div className="pb-48">
+      <div className="mx-4 mt-2 p-5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-elev)]">
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-fg-muted)]">
             Nikotin i dag
           </span>
           {isCheckedIn && (
-            <span className="text-xs font-semibold text-green-400 flex items-center gap-1">
-              ✓ Checked in
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--color-success)]">
+              <CheckCircle2 size={13} /> Checked in
             </span>
           )}
         </div>
         <div className="flex items-baseline gap-2">
-          <span
-            className="rounded-display num"
-            style={{ fontSize: "3.5rem", lineHeight: 1 }}
-          >
-            {total.toFixed(0)}
-          </span>
-          <span className="text-xl font-semibold" style={{ color: "var(--color-text-muted)" }}>
-            mg
-          </span>
-          <span className="ml-auto text-xs font-medium" style={{ color: "var(--color-text-muted)" }}>
-            {log.nicotineEntries.length} entries
+          <span className="display num text-5xl">{total.toFixed(0)}</span>
+          <span className="text-lg text-[var(--color-fg-muted)]">mg</span>
+          <span className="ml-auto text-xs font-medium text-[var(--color-fg-dim)]">
+            {log.nicotineEntries.length}{" "}
+            {log.nicotineEntries.length === 1 ? "entry" : "entries"}
           </span>
         </div>
       </div>
 
-      <div className="px-4 pt-4 space-y-4">
-        {/* Nicotine */}
+      <div className="px-4 pt-4 space-y-3">
         <Card
           title="Nikotin"
-          icon="🍃"
-          tint="var(--color-nicotine)"
           action={
             <button
               type="button"
               onClick={() => setModalEntry("new")}
-              aria-label="Tilføj nikotin"
-              className="w-8 h-8 rounded-full flex items-center justify-center text-xl"
-              style={{ color: "var(--color-nicotine)" }}
+              className="h-7 w-7 rounded-full bg-[var(--color-bg-3)] hover:bg-[var(--color-border-strong)] flex items-center justify-center text-[var(--color-fg-muted)]"
+              aria-label="Tilføj"
             >
-              +
+              <Plus size={15} />
             </button>
           }
         >
           <div className="grid grid-cols-3 gap-2">
-            <QuickAddButton
-              label="Snus"
-              mg={settings.defaultSnusMg}
-              onClick={() => quickAddNicotine("snus")}
-            />
-            <QuickAddButton
-              label="Gum"
-              mg={settings.defaultGumMg}
-              onClick={() => quickAddNicotine("gum")}
-            />
+            <QuickAdd label="Snus" mg={settings.defaultSnusMg} onClick={() => quickAdd("snus")} />
+            <QuickAdd label="Gum" mg={settings.defaultGumMg} onClick={() => quickAdd("gum")} />
             <button
               type="button"
               onClick={() => setModalEntry("new")}
-              className="tile h-11 text-sm font-semibold flex items-center justify-center gap-1"
+              className="h-11 rounded-xl bg-[var(--color-bg-3)] text-sm font-medium text-[var(--color-fg-muted)] hover:text-[var(--color-fg)] flex items-center justify-center gap-1"
             >
-              ··· Andet
+              <Plus size={14} /> Andet
             </button>
           </div>
 
           {log.nicotineEntries.length > 0 && (
-            <div
-              className="mt-3 pt-3"
-              style={{ borderTop: "1px solid var(--color-border)" }}
-            >
+            <div className="mt-3 pt-3 border-t border-[var(--color-border)]">
               {[...log.nicotineEntries]
                 .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
                 .map((entry, i, arr) => (
                   <div
                     key={entry.id}
-                    className="flex items-center gap-3 py-2"
-                    style={{
-                      borderBottom:
-                        i < arr.length - 1 ? "1px solid var(--color-border)" : undefined,
-                    }}
+                    className={`flex items-center gap-3 py-2.5 ${i < arr.length - 1 ? "border-b border-[var(--color-border)]" : ""}`}
                   >
-                    <span
-                      className="w-6 text-center"
-                      aria-hidden
-                      style={{ color: "var(--color-nicotine)" }}
-                    >
-                      {NICOTINE_ICON[entry.type]}
-                    </span>
+                    <Leaf size={16} className="text-[var(--color-fg-dim)]" />
                     <button
                       type="button"
-                      className="flex-1 text-left"
                       onClick={() => setModalEntry(entry)}
+                      className="flex-1 text-left min-w-0"
                     >
-                      <div className="text-sm font-medium">
+                      <div className="text-sm font-medium truncate">
                         {NICOTINE_DISPLAY[entry.type]}
                       </div>
-                      <div
-                        className="text-xs"
-                        style={{ color: "var(--color-text-muted)" }}
-                      >
-                        {formatTime(entry.timestamp)}
+                      <div className="text-xs text-[var(--color-fg-dim)] num">
+                        {formatTime(entry.timestamp)} · {entry.quantity} × {entry.mgPerUnit.toFixed(1)} mg
                       </div>
                     </button>
-                    <div
-                      className="text-xs num"
-                      style={{ color: "var(--color-text-muted)" }}
-                    >
-                      {entry.quantity} × {entry.mgPerUnit.toFixed(1)}
-                    </div>
-                    <div className="text-sm font-semibold num w-14 text-right">
-                      {entryMg(entry).toFixed(0)} mg
+                    <div className="text-sm font-semibold num">
+                      {entryMg(entry).toFixed(0)}
+                      <span className="text-[var(--color-fg-dim)] font-normal ml-0.5">mg</span>
                     </div>
                     <button
                       type="button"
-                      onClick={() => handleDeleteEntry(entry.id)}
+                      onClick={() => handleDelete(entry.id)}
                       aria-label="Slet"
-                      className="text-sm opacity-60 hover:opacity-100"
+                      className="text-[var(--color-fg-dim)] hover:text-[var(--color-danger)] p-1"
                     >
-                      ×
+                      <Trash2 size={15} />
                     </button>
                   </div>
                 ))}
@@ -295,82 +288,74 @@ export function Dashboard({
           )}
         </Card>
 
-        {/* Sleep */}
-        <Card title="Søvn" icon="🌙" tint="var(--color-sleep)">
+        <Card title="Søvn">
           <div className="grid grid-cols-2 gap-2">
             <SleepTile
-              icon="🌙"
+              icon={<MoonStar size={16} />}
               label="I seng"
-              time={log.bedTime}
-              tint="var(--color-sleep)"
+              iso={log.bedTime}
+              date={log.date}
               onNow={() => setSleepNow("bedTime")}
               onChange={(t) => setSleepTime("bedTime", t)}
             />
             <SleepTile
-              icon="☀️"
+              icon={<Sun size={16} />}
               label="Vågnede"
-              time={log.wakeTime}
-              tint="var(--color-sleep)"
+              iso={log.wakeTime}
+              date={log.date}
               onNow={() => setSleepNow("wakeTime")}
               onChange={(t) => setSleepTime("wakeTime", t)}
             />
           </div>
           {log.sleepHours != null && (
-            <div className="mt-3 text-right num text-lg font-bold" style={{ color: "var(--color-sleep)" }}>
-              {log.sleepHours.toFixed(1)} t
+            <div className="mt-3 flex items-center gap-2 text-[var(--color-fg-muted)]">
+              <Bed size={14} />
+              <span className="text-sm">Varighed</span>
+              <span className="ml-auto text-base font-semibold text-[var(--color-fg)] num">
+                {log.sleepHours.toFixed(1)} t
+              </span>
             </div>
           )}
         </Card>
 
-        {/* Food */}
-        <Card title="Mad" icon="🍴" tint="var(--color-food)">
+        <Card title="Mad">
           <div className="grid grid-cols-2 gap-2">
-            <MacroField
+            <Macro
+              icon={<Utensils size={14} />}
               label="Kalorier"
               unit="kcal"
               value={caloriesDraft}
               onChange={setCaloriesDraft}
-              tint="var(--color-food)"
             />
-            <MacroField
+            <Macro
+              icon={<Heart size={14} />}
               label="Protein"
               unit="g"
               value={proteinDraft}
               onChange={setProteinDraft}
-              tint="var(--color-food)"
             />
           </div>
         </Card>
 
-        {/* Workout */}
-        <Card title="Træning" icon="🏋️" tint="var(--color-workout)">
-          <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+        <Card title="Træning">
+          <div className="flex gap-2 overflow-x-auto pb-0.5 -mx-1 px-1">
             {WORKOUT_TYPES.map((w) => (
               <Chip
                 key={w}
                 label={WORKOUT_DISPLAY[w]}
                 selected={log.workoutType === w}
-                tint="var(--color-workout)"
-                onClick={() =>
-                  setWorkout(log.workoutType === w ? null : w)
-                }
+                icon={<Dumbbell size={12} />}
+                onClick={() => setWorkout(log.workoutType === w ? null : w)}
               />
             ))}
           </div>
         </Card>
 
-        {/* Energy */}
-        <Card title="Energi" icon="⚡" tint="var(--color-energy)">
-          <div className="text-center">
-            <span
-              className="rounded-display num"
-              style={{ fontSize: "4rem", color: energyColor(log.energyLevel), lineHeight: 1 }}
-            >
-              {log.energyLevel}
-            </span>
-            <span className="text-xl font-semibold" style={{ color: "var(--color-text-muted)" }}>
-              /10
-            </span>
+        <Card title="Energi">
+          <div className="flex items-baseline gap-2">
+            <span className="display num text-5xl">{log.energyLevel}</span>
+            <span className="text-lg text-[var(--color-fg-muted)]">/10</span>
+            <Zap size={16} className="ml-auto text-[var(--color-fg-dim)]" />
           </div>
           <input
             type="range"
@@ -379,59 +364,59 @@ export function Dashboard({
             step={1}
             value={log.energyLevel}
             onChange={(e) => setEnergy(Number(e.target.value))}
-            className="w-full mt-3 accent-current"
-            style={{ accentColor: energyColor(log.energyLevel) }}
+            className="w-full mt-3 accent-[var(--color-fg)]"
           />
-          <div className="flex justify-between text-xs font-medium mt-1" style={{ color: "var(--color-text-muted)" }}>
+          <div className="flex justify-between text-[11px] text-[var(--color-fg-dim)] font-medium mt-1">
             <span>Flad</span>
             <span>Energisk</span>
           </div>
         </Card>
       </div>
 
-      {/* Floating check-in bar */}
+      {/* Floating bar */}
       <div
-        className="fixed bottom-0 left-0 right-0 pb-safe pt-6 px-4"
+        className="fixed bottom-[calc(env(safe-area-inset-bottom)+64px)] left-0 right-0 px-4 pt-6 pointer-events-none"
         style={{
           background:
-            "linear-gradient(to bottom, transparent, var(--color-surface) 45%)",
+            "linear-gradient(to bottom, transparent, var(--color-bg) 65%)",
         }}
       >
         {log.claudeResponse && (
           <button
             type="button"
-            onClick={() => {
-              setCoachText(log.claudeResponse ?? "");
-              setCoachOpen(true);
-            }}
-            className="block mx-auto text-xs font-semibold mb-2"
-            style={{ color: "var(--color-text-muted)" }}
+            onClick={() => setCoach(log.claudeResponse ?? "")}
+            className="mx-auto mb-2 pointer-events-auto flex items-center gap-1.5 text-xs font-medium text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]"
           >
-            💬 Vis seneste svar
+            <MessageSquareText size={13} /> Seneste svar
           </button>
         )}
         {error && (
-          <div className="mb-2 text-xs text-red-400 text-center">{error}</div>
+          <div className="mb-2 text-xs text-center text-[var(--color-danger)] pointer-events-auto">
+            {error}
+          </div>
         )}
-        <button
-          type="button"
+        <PrimaryButton
           onClick={handleCheckIn}
           disabled={checkingIn}
-          className="w-full h-14 rounded-2xl font-semibold text-white flex items-center justify-center gap-2 shadow-lg transition-opacity disabled:opacity-60"
-          style={{
-            background:
-              "linear-gradient(135deg, var(--color-checkin), color-mix(in oklch, var(--color-checkin) 80%, black))",
-          }}
+          className="w-full pointer-events-auto flex items-center justify-center gap-2 bg-[var(--color-accent)] text-white hover:opacity-90"
         >
           {checkingIn ? (
-            <span className="animate-pulse">Tænker…</span>
+            <>
+              <Loader2 size={16} className="animate-spin" />
+              Tænker…
+            </>
+          ) : isCheckedIn ? (
+            <>
+              <Check size={16} />
+              Check-in igen
+            </>
           ) : (
             <>
-              <span aria-hidden>{isCheckedIn ? "↻" : "✈"}</span>
-              {isCheckedIn ? "Check-in igen" : "Check-in"}
+              <Send size={16} />
+              Check-in
             </>
           )}
-        </button>
+        </PrimaryButton>
       </div>
 
       {modalEntry && (
@@ -440,10 +425,17 @@ export function Dashboard({
           existing={modalEntry === "new" ? undefined : modalEntry}
           settings={settings}
           onClose={() => setModalEntry(null)}
-          onSaved={(entry) => {
+          onSaved={(entry, isNew) => {
             setLog((l) => {
-              const others = l.nicotineEntries.filter((e) => e.id !== entry.id);
-              return { ...l, nicotineEntries: [...others, entry] };
+              if (isNew) {
+                return { ...l, nicotineEntries: [...l.nicotineEntries, entry] };
+              }
+              return {
+                ...l,
+                nicotineEntries: l.nicotineEntries.map((e) =>
+                  e.id === entry.id ? entry : e,
+                ),
+              };
             });
           }}
           onDeleted={(id) => {
@@ -455,23 +447,16 @@ export function Dashboard({
         />
       )}
 
-      {coachOpen && (
-        <CoachModal text={coachText} onClose={() => setCoachOpen(false)} />
+      {coach !== null && (
+        <CoachModal text={coach} onClose={() => setCoach(null)} />
       )}
 
-      {pending && (
-        <div
-          className="fixed top-2 right-2 text-xs px-2 py-1 rounded-md"
-          style={{ background: "var(--color-surface-3)", color: "var(--color-text-muted)" }}
-        >
-          Gemmer…
-        </div>
-      )}
+      <SaveIndicator state={saving} />
     </div>
   );
 }
 
-function QuickAddButton({
+function QuickAdd({
   label,
   mg,
   onClick,
@@ -484,14 +469,10 @@ function QuickAddButton({
     <button
       type="button"
       onClick={onClick}
-      className="h-11 rounded-xl flex flex-col items-center justify-center"
-      style={{
-        background: "color-mix(in oklch, var(--color-nicotine) 18%, transparent)",
-        color: "var(--color-nicotine)",
-      }}
+      className="h-11 rounded-xl bg-[var(--color-accent-soft)] text-[var(--color-accent)] flex flex-col items-center justify-center active:scale-[0.98] transition-transform"
     >
       <span className="text-sm font-semibold leading-none">{label}</span>
-      <span className="text-xs opacity-70 leading-none mt-1">+{mg} mg</span>
+      <span className="text-[10px] opacity-80 leading-none mt-1 num">+{mg} mg</span>
     </button>
   );
 }
@@ -499,96 +480,116 @@ function QuickAddButton({
 function SleepTile({
   icon,
   label,
-  time,
-  tint,
+  iso,
+  date,
   onNow,
   onChange,
 }: {
-  icon: string;
+  icon: React.ReactNode;
   label: string;
-  time: string | null | undefined;
-  tint: string;
+  iso?: string | null;
+  date: string;
   onNow: () => void;
-  onChange: (t: string) => void;
+  onChange: (hhmm: string) => void;
 }) {
-  const filled = !!time;
-  const hhmm = filled ? formatTime(time!) : "";
+  const filled = !!iso;
+  const hhmm = filled ? formatTime(iso!) : "";
   return (
-    <div
-      className="rounded-xl p-3 flex flex-col items-center gap-1"
-      style={{
-        background: filled
-          ? `color-mix(in oklch, ${tint} 22%, transparent)`
-          : "var(--color-surface-3)",
-        color: filled ? tint : "var(--color-text)",
-      }}
-    >
-      <div className="text-xl" aria-hidden>
+    <Tile className="p-3">
+      <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--color-fg-muted)]">
         {icon}
+        {label}
       </div>
-      <div className="text-xs font-semibold">{label}</div>
       {filled ? (
         <input
           type="time"
           value={hhmm}
           onChange={(e) => onChange(e.target.value)}
-          className="bg-transparent text-center text-sm font-semibold num border-0 outline-none"
-          style={{ color: "inherit" }}
+          className="bg-transparent mt-1 display num outline-none w-full"
+          style={{ fontSize: "1.5rem" }}
         />
       ) : (
         <button
           type="button"
           onClick={onNow}
-          className="text-xs font-semibold underline underline-offset-2"
+          className="display text-[var(--color-accent)] mt-1 text-left"
+          style={{ fontSize: "1.5rem" }}
         >
           Tap nu
         </button>
+      )}
+    </Tile>
+  );
+}
+
+function Macro({
+  icon,
+  label,
+  unit,
+  value,
+  onChange,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  unit: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <Tile className="p-3">
+      <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--color-fg-muted)]">
+        {icon}
+        {label}
+      </div>
+      <div className="flex items-baseline gap-1 mt-1">
+        <input
+          type="text"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          value={value}
+          onChange={(e) => onChange(e.target.value.replace(/[^0-9]/g, ""))}
+          placeholder="0"
+          className="bg-transparent w-full display num outline-none"
+          style={{ fontSize: "1.5rem" }}
+        />
+        <span className="text-xs font-medium text-[var(--color-fg-dim)]">{unit}</span>
+      </div>
+    </Tile>
+  );
+}
+
+function SaveIndicator({ state }: { state: Saving }) {
+  if (state === "idle") return null;
+  return (
+    <div className="fixed top-[calc(env(safe-area-inset-top)+0.5rem)] left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[var(--color-bg-3)] text-[var(--color-fg-muted)] border border-[var(--color-border)] flex items-center gap-1 z-50">
+      {state === "saving" ? (
+        <>
+          <Loader2 size={10} className="animate-spin" /> Gemmer
+        </>
+      ) : (
+        <>
+          <Check size={10} className="text-[var(--color-success)]" /> Gemt
+        </>
       )}
     </div>
   );
 }
 
-function MacroField({
-  label,
-  unit,
-  value,
-  onChange,
-  tint,
-}: {
-  label: string;
-  unit: string;
-  value: string;
-  onChange: (v: string) => void;
-  tint: string;
-}) {
-  return (
-    <div className="tile p-3">
-      <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--color-text-muted)" }}>
-        {label}
-      </div>
-      <div className="flex items-baseline gap-1 mt-1">
-        <input
-          type="number"
-          inputMode="numeric"
-          pattern="\d*"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder="0"
-          className="bg-transparent w-full rounded-display num outline-none"
-          style={{ fontSize: "1.75rem", fontWeight: 700, color: tint }}
-        />
-        <span className="text-xs font-semibold" style={{ color: "var(--color-text-muted)" }}>
-          {unit}
-        </span>
-      </div>
-    </div>
-  );
+function parseIntOrNull(s: string): number | null {
+  if (!s || s.trim() === "") return null;
+  const n = Number(s);
+  if (!Number.isFinite(n)) return null;
+  return Math.round(n);
 }
 
-function computeHours(bed: string | null | undefined, wake: string | null | undefined): number | null {
+function computeHours(
+  bed: string | null | undefined,
+  wake: string | null | undefined,
+): number | null {
   if (!bed || !wake) return null;
   const a = new Date(bed).getTime();
   const b = new Date(wake).getTime();
   if (b <= a) return null;
   return (b - a) / 3600000;
 }
+

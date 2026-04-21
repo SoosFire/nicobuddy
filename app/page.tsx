@@ -7,19 +7,14 @@ export const dynamic = "force-dynamic";
 export default async function TodayPage() {
   const [log, settings] = await Promise.all([getTodayLog(), getSettings()]);
   const today = ymdToday();
-  const weekday = formatDanishDate(today, "weekday");
-  const shortDate = formatDanishDate(today, "short");
 
   return (
     <>
-      <header className="px-4 pt-2 text-center">
-        <div
-          className="text-[10px] font-semibold uppercase tracking-[0.15em]"
-          style={{ color: "var(--color-text-muted)" }}
-        >
-          {weekday}
+      <header className="px-4 pt-3 pb-1">
+        <div className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[var(--color-fg-dim)]">
+          {formatDanishDate(today, "weekday")}
         </div>
-        <h1 className="text-base font-semibold">{shortDate}</h1>
+        <h1 className="text-lg font-semibold">{formatDanishDate(today, "short")}</h1>
       </header>
       <Dashboard initialLog={log} settings={settings} />
     </>

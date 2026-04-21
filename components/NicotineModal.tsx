@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { Loader2, Minus, Plus, Trash2, X } from "lucide-react";
 import {
   NICOTINE_DISPLAY,
-  NICOTINE_ICON,
   NICOTINE_TYPES,
   type NicotineEntry,
   type NicotineType,
@@ -23,14 +23,13 @@ export function NicotineModal({
   existing?: NicotineEntry;
   settings: Settings;
   onClose: () => void;
-  onSaved: (entry: NicotineEntry) => void;
+  onSaved: (entry: NicotineEntry, isNew: boolean) => void;
   onDeleted: (id: string) => void;
 }) {
   const isEditing = !!existing;
   const [type, setType] = useState<NicotineType>(existing?.type ?? "snus");
-  const [mgPerUnit, setMgPerUnit] = useState<number>(
-    existing?.mgPerUnit ??
-      (type === "snus" ? settings.defaultSnusMg : settings.defaultGumMg),
+  const [mgPerUnit, setMgPerUnit] = useState<string>(
+    existing ? String(existing.mgPerUnit) : String(settings.defaultSnusMg),
   );
   const [quantity, setQuantity] = useState<number>(existing?.quantity ?? 1);
   const [saving, setSaving] = useState(false);
@@ -38,180 +37,166 @@ export function NicotineModal({
   function pickType(t: NicotineType) {
     setType(t);
     if (!existing) {
-      if (t === "snus") setMgPerUnit(settings.defaultSnusMg);
-      else if (t === "gum") setMgPerUnit(settings.defaultGumMg);
+      if (t === "snus") setMgPerUnit(String(settings.defaultSnusMg));
+      else if (t === "gum") setMgPerUnit(String(settings.defaultGumMg));
     }
   }
 
   async function save() {
     setSaving(true);
-    const payload = { type, mgPerUnit, quantity };
-    if (existing) {
-      await updateEntry(date, existing.id, payload);
-      onSaved({ ...existing, ...payload });
-    } else {
-      const newEntry: NicotineEntry = {
-        id: crypto.randomUUID(),
-        timestamp: new Date().toISOString(),
-        ...payload,
-      };
-      await addEntry(date, payload);
-      onSaved(newEntry);
+    const mg = Number(mgPerUnit);
+    if (!Number.isFinite(mg) || mg <= 0) {
+      setSaving(false);
+      return;
     }
-    onClose();
+    const payload = { type, mgPerUnit: mg, quantity };
+    try {
+      if (existing) {
+        await updateEntry(date, existing.id, payload);
+        onSaved({ ...existing, ...payload }, false);
+      } else {
+        const id = crypto.randomUUID();
+        const timestamp = new Date().toISOString();
+        await addEntry(date, { id, timestamp, ...payload });
+        onSaved({ id, timestamp, ...payload }, true);
+      }
+      onClose();
+    } catch {
+      setSaving(false);
+    }
   }
 
   async function handleDelete() {
     if (!existing) return;
     setSaving(true);
-    await deleteEntry(date, existing.id);
-    onDeleted(existing.id);
-    onClose();
+    try {
+      await deleteEntry(date, existing.id);
+      onDeleted(existing.id);
+      onClose();
+    } catch {
+      setSaving(false);
+    }
   }
+
+  const total = (Number(mgPerUnit) || 0) * quantity;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center"
-      style={{ background: "rgba(0,0,0,0.55)" }}
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 pb-safe"
-        style={{ background: "var(--color-surface)" }}
+        className="w-full sm:max-w-md bg-[var(--color-bg-elev)] rounded-t-2xl sm:rounded-2xl p-5 pb-safe border-t sm:border border-[var(--color-border)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center mb-4">
-          <h2 className="text-lg font-semibold">
-            {isEditing ? "Rediger" : "Ny nikotin"}
+        <div className="flex items-center mb-5">
+          <h2 className="text-base font-semibold">
+            {isEditing ? "Rediger nikotin" : "Ny nikotin"}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            className="ml-auto w-8 h-8 rounded-full"
-            style={{ background: "var(--color-surface-3)" }}
+            className="ml-auto w-8 h-8 rounded-full bg-[var(--color-bg-3)] flex items-center justify-center text-[var(--color-fg-muted)]"
             aria-label="Luk"
           >
-            ×
+            <X size={16} />
           </button>
         </div>
 
         {/* Total */}
-        <div
-          className="rounded-2xl p-4 text-center mb-4"
-          style={{
-            background:
-              "linear-gradient(135deg, color-mix(in oklch, var(--color-nicotine) 25%, transparent), color-mix(in oklch, var(--color-nicotine) 6%, transparent))",
-          }}
-        >
-          <div className="text-xs uppercase font-semibold tracking-wider" style={{ color: "var(--color-text-muted)" }}>
+        <div className="text-center mb-5">
+          <div className="text-[11px] uppercase font-semibold tracking-[0.08em] text-[var(--color-fg-muted)]">
             I alt
           </div>
           <div className="flex items-baseline justify-center gap-1 mt-1">
-            <span
-              className="rounded-display num"
-              style={{ fontSize: "3rem", color: "var(--color-nicotine)", lineHeight: 1 }}
-            >
-              {(mgPerUnit * quantity).toFixed(1)}
-            </span>
-            <span className="text-lg font-semibold" style={{ color: "var(--color-text-muted)" }}>
-              mg
-            </span>
+            <span className="display num text-5xl">{total.toFixed(1)}</span>
+            <span className="text-lg text-[var(--color-fg-muted)]">mg</span>
           </div>
         </div>
 
-        {/* Type grid */}
-        <div className="mb-3 text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--color-text-muted)" }}>
-          Type
-        </div>
+        {/* Type */}
         <div className="grid grid-cols-3 gap-2 mb-4">
           {NICOTINE_TYPES.map((t) => (
             <button
               key={t}
               type="button"
               onClick={() => pickType(t)}
-              className="rounded-xl py-3 flex flex-col items-center gap-1 text-sm font-semibold"
-              style={{
-                background:
-                  type === t ? "var(--color-nicotine)" : "var(--color-surface-3)",
-                color: type === t ? "white" : "var(--color-text)",
-              }}
+              className={`h-11 rounded-xl text-sm font-medium transition-colors ${
+                type === t
+                  ? "bg-[var(--color-fg)] text-[var(--color-bg)]"
+                  : "bg-[var(--color-bg-3)] text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]"
+              }`}
             >
-              <span aria-hidden className="text-lg">
-                {NICOTINE_ICON[t]}
-              </span>
               {NICOTINE_DISPLAY[t]}
             </button>
           ))}
         </div>
 
         {/* Values */}
-        <div className="grid grid-cols-2 gap-2 mb-4">
-          <div className="tile p-3">
-            <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--color-text-muted)" }}>
+        <div className="grid grid-cols-2 gap-2 mb-5">
+          <div className="bg-[var(--color-bg-3)] rounded-xl p-3">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-fg-muted)]">
               Mg per stk
             </div>
             <input
-              type="number"
+              type="text"
               inputMode="decimal"
-              step="0.5"
               value={mgPerUnit}
-              onChange={(e) => setMgPerUnit(Number(e.target.value))}
-              className="bg-transparent w-full rounded-display num outline-none mt-1"
-              style={{ fontSize: "1.75rem", fontWeight: 700, color: "var(--color-nicotine)" }}
+              onChange={(e) =>
+                setMgPerUnit(e.target.value.replace(/[^0-9.,]/g, "").replace(",", "."))
+              }
+              className="bg-transparent w-full display num outline-none mt-1"
+              style={{ fontSize: "1.5rem" }}
             />
           </div>
-          <div className="tile p-3">
-            <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--color-text-muted)" }}>
+          <div className="bg-[var(--color-bg-3)] rounded-xl p-3">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-fg-muted)]">
               Antal
             </div>
             <div className="flex items-center gap-2 mt-1">
               <button
                 type="button"
                 onClick={() => quantity > 1 && setQuantity(quantity - 1)}
-                className="w-8 h-8 rounded-full"
-                style={{ color: "var(--color-nicotine)" }}
+                className="w-8 h-8 rounded-full bg-[var(--color-bg-elev)] text-[var(--color-fg-muted)] flex items-center justify-center"
+                aria-label="Minus"
               >
-                −
+                <Minus size={14} />
               </button>
-              <span
-                className="rounded-display num flex-1 text-center"
-                style={{ fontSize: "1.75rem", fontWeight: 700, color: "var(--color-nicotine)" }}
-              >
+              <span className="display num flex-1 text-center" style={{ fontSize: "1.5rem" }}>
                 {quantity}
               </span>
               <button
                 type="button"
                 onClick={() => quantity < 99 && setQuantity(quantity + 1)}
-                className="w-8 h-8 rounded-full"
-                style={{ color: "var(--color-nicotine)" }}
+                className="w-8 h-8 rounded-full bg-[var(--color-bg-elev)] text-[var(--color-fg-muted)] flex items-center justify-center"
+                aria-label="Plus"
               >
-                +
+                <Plus size={14} />
               </button>
             </div>
           </div>
         </div>
 
-        {/* Actions */}
         <div className="flex gap-2">
           {isEditing && (
             <button
               type="button"
               onClick={handleDelete}
               disabled={saving}
-              className="flex-1 h-12 rounded-xl font-semibold text-red-400"
-              style={{ background: "color-mix(in oklch, oklch(0.65 0.22 25) 18%, transparent)" }}
+              className="h-12 px-4 rounded-xl font-medium text-[var(--color-danger)] bg-[color-mix(in_oklch,var(--color-danger)_12%,transparent)] disabled:opacity-50 flex items-center gap-2"
             >
+              <Trash2 size={16} />
               Slet
             </button>
           )}
           <button
             type="button"
             onClick={save}
-            disabled={saving || mgPerUnit <= 0}
-            className="flex-1 h-12 rounded-xl font-semibold text-white disabled:opacity-50"
-            style={{ background: "var(--color-nicotine)" }}
+            disabled={saving || !mgPerUnit || Number(mgPerUnit) <= 0}
+            className="flex-1 h-12 rounded-xl font-medium text-[var(--color-bg)] bg-[var(--color-fg)] disabled:opacity-40 flex items-center justify-center gap-2"
           >
-            {saving ? "Gemmer…" : "Gem"}
+            {saving && <Loader2 size={16} className="animate-spin" />}
+            Gem
           </button>
         </div>
       </div>

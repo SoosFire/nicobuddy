@@ -1,27 +1,24 @@
-"use client";
-
 import Link from "next/link";
-import { MetricBadge, energyColor } from "./ui";
-import {
-  totalNicotineMg,
-  type DailyLog,
-} from "@/lib/types";
+import { Bed, Check, ChevronRight, Leaf, Utensils, Zap } from "lucide-react";
+import { totalNicotineMg, type DailyLog } from "@/lib/types";
+import { ymdToday } from "@/lib/dates";
 
 export function HistoryList({ logs }: { logs: DailyLog[] }) {
   if (logs.length === 0) {
     return (
-      <div className="text-center py-20" style={{ color: "var(--color-text-muted)" }}>
-        <div className="text-4xl mb-3">📅</div>
-        <div className="font-semibold">Ingen logs endnu</div>
-        <div className="text-sm mt-1">Dine check-ins vises her.</div>
+      <div className="text-center py-20 text-[var(--color-fg-muted)]">
+        <div className="text-2xl font-semibold mb-1">Ingen logs endnu</div>
+        <div className="text-sm text-[var(--color-fg-dim)]">
+          Dine check-ins vises her.
+        </div>
       </div>
     );
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = ymdToday();
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-2">
       {logs.map((log) => {
         const isToday = log.date === today;
         const total = totalNicotineMg(log);
@@ -29,48 +26,43 @@ export function HistoryList({ logs }: { logs: DailyLog[] }) {
           <Link
             key={log.date}
             href={`/history/${log.date}`}
-            className="card flex items-center gap-3"
+            className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--color-bg-elev)] border border-[var(--color-border)] hover:bg-[var(--color-bg-3)] transition-colors"
             style={{ textDecoration: "none" }}
           >
             <DateTile date={log.date} highlighted={isToday} />
             <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-1.5 text-xs font-semibold mb-1.5">
+              <div className="flex items-center gap-1.5 text-xs mb-1.5">
                 {log.checkedInAt ? (
                   <>
-                    <span className="text-green-400">✓</span>
-                    <span className="text-green-400">Checked in</span>
+                    <Check size={12} className="text-[var(--color-success)]" />
+                    <span className="text-[var(--color-success)] font-medium">
+                      Checked in
+                    </span>
                   </>
                 ) : (
-                  <>
-                    <span style={{ color: "var(--color-text-dim)" }}>○</span>
-                    <span style={{ color: "var(--color-text-muted)" }}>Ingen check-in</span>
-                  </>
+                  <span className="text-[var(--color-fg-dim)]">Ingen check-in</span>
                 )}
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                <MetricBadge
-                  icon="🍃"
-                  value={`${total.toFixed(0)} mg`}
-                  tint="var(--color-nicotine)"
-                />
-                <MetricBadge
-                  icon="🌙"
-                  value={log.sleepHours != null ? `${log.sleepHours.toFixed(1)}t` : "—"}
-                  tint="var(--color-sleep)"
-                />
-                <MetricBadge
-                  icon="🍴"
-                  value={log.calories != null ? `${log.calories}` : "—"}
-                  tint="var(--color-food)"
-                />
-                <MetricBadge
-                  icon="⚡"
-                  value={`${log.energyLevel}`}
-                  tint={energyColor(log.energyLevel)}
-                />
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--color-fg-muted)] num">
+                <span className="inline-flex items-center gap-1">
+                  <Leaf size={11} />
+                  {total.toFixed(0)} mg
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Bed size={11} />
+                  {log.sleepHours != null ? `${log.sleepHours.toFixed(1)} t` : "—"}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Utensils size={11} />
+                  {log.calories != null ? log.calories : "—"}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Zap size={11} />
+                  {log.energyLevel}/10
+                </span>
               </div>
             </div>
-            <span style={{ color: "var(--color-text-dim)" }}>›</span>
+            <ChevronRight size={16} className="text-[var(--color-fg-dim)]" />
           </Link>
         );
       })}
@@ -85,32 +77,38 @@ function DateTile({
   date: string;
   highlighted: boolean;
 }) {
-  const d = new Date(date + "T12:00:00");
-  const day = d.getDate();
-  const month = new Intl.DateTimeFormat("da-DK", { month: "short" })
+  const d = new Date(date + "T12:00:00Z");
+  const day = new Intl.DateTimeFormat("da-DK", {
+    timeZone: "Europe/Copenhagen",
+    day: "numeric",
+  }).format(d);
+  const month = new Intl.DateTimeFormat("da-DK", {
+    timeZone: "Europe/Copenhagen",
+    month: "short",
+  })
     .format(d)
-    .toUpperCase();
-  const weekday = new Intl.DateTimeFormat("da-DK", { weekday: "short" })
-    .format(d);
+    .toUpperCase()
+    .replace(".", "");
+  const weekday = new Intl.DateTimeFormat("da-DK", {
+    timeZone: "Europe/Copenhagen",
+    weekday: "short",
+  })
+    .format(d)
+    .replace(".", "");
 
   return (
     <div
-      className="w-14 h-16 rounded-xl flex flex-col items-center justify-center flex-shrink-0"
-      style={{
-        background: highlighted
-          ? "var(--color-checkin)"
-          : "var(--color-surface-3)",
-        color: highlighted ? "white" : "var(--color-text)",
-      }}
+      className={`w-12 h-14 rounded-xl flex flex-col items-center justify-center flex-shrink-0 ${
+        highlighted
+          ? "bg-[var(--color-accent)] text-white"
+          : "bg-[var(--color-bg-3)] text-[var(--color-fg)]"
+      }`}
     >
-      <span className="text-[10px] font-semibold opacity-80">{month}</span>
-      <span
-        className="rounded-display num leading-none"
-        style={{ fontSize: "1.25rem", fontWeight: 700 }}
-      >
-        {day}
+      <span className="text-[9px] font-semibold opacity-80 tracking-wide">
+        {month}
       </span>
-      <span className="text-[10px] font-medium opacity-80 capitalize">
+      <span className="display num text-lg leading-none">{day}</span>
+      <span className="text-[9px] font-medium opacity-80 capitalize">
         {weekday}
       </span>
     </div>

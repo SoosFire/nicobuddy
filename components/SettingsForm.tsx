@@ -1,20 +1,24 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { Bell, Check, Key, Leaf, Loader2, LogOut, User } from "lucide-react";
 import { saveSettings } from "@/app/actions";
 import type { Settings } from "@/lib/types";
 
+type Saving = "idle" | "saving" | "saved";
+
 export function SettingsForm({ initial }: { initial: Settings }) {
   const [state, setState] = useState<Settings>(initial);
-  const [pending, startTransition] = useTransition();
-  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [, startTransition] = useTransition();
+  const [saving, setSaving] = useState<Saving>("idle");
 
   function update<K extends keyof Settings>(key: K, value: Settings[K]) {
-    const next = { ...state, [key]: value };
-    setState(next);
+    setState((s) => ({ ...s, [key]: value }));
+    setSaving("saving");
     startTransition(async () => {
       await saveSettings({ [key]: value } as Partial<Settings>);
-      setSavedAt(Date.now());
+      setSaving("saved");
+      setTimeout(() => setSaving("idle"), 1000);
     });
   }
 
@@ -22,76 +26,95 @@ export function SettingsForm({ initial }: { initial: Settings }) {
 
   return (
     <div className="p-4 space-y-4">
-      <Section title="Bruger" icon="👤">
-        <FieldRow label="Navn">
+      <Section title="Bruger" icon={<User size={14} />}>
+        <Row label="Navn">
           <input
             type="text"
             value={state.userName}
             onChange={(e) => update("userName", e.target.value)}
-            className="bg-transparent outline-none text-right"
+            className="bg-transparent outline-none text-right font-medium"
           />
-        </FieldRow>
+        </Row>
       </Section>
 
-      <Section title="Påmindelse" icon="🔔">
-        <FieldRow label="Tidspunkt">
+      <Section title="Default nikotin" icon={<Leaf size={14} />}>
+        <Row label="Snus mg/stk">
+          <input
+            type="text"
+            inputMode="decimal"
+            value={state.defaultSnusMg}
+            onChange={(e) => {
+              const v = Number(e.target.value.replace(",", "."));
+              if (Number.isFinite(v)) update("defaultSnusMg", v);
+            }}
+            className="bg-transparent outline-none text-right font-medium num w-20"
+          />
+        </Row>
+        <Row label="Gummy mg/stk">
+          <input
+            type="text"
+            inputMode="decimal"
+            value={state.defaultGumMg}
+            onChange={(e) => {
+              const v = Number(e.target.value.replace(",", "."));
+              if (Number.isFinite(v)) update("defaultGumMg", v);
+            }}
+            className="bg-transparent outline-none text-right font-medium num w-20"
+          />
+        </Row>
+      </Section>
+
+      <Section title="Påmindelse" icon={<Bell size={14} />}>
+        <Row label="Tidspunkt">
           <input
             type="time"
             value={timeStr}
             onChange={(e) => {
               const [h, m] = e.target.value.split(":").map(Number);
-              update("notificationHour", h ?? 21);
-              setState((s) => ({ ...s, notificationMinute: m ?? 0 }));
+              setState((s) => ({
+                ...s,
+                notificationHour: h ?? 21,
+                notificationMinute: m ?? 0,
+              }));
+              setSaving("saving");
               startTransition(async () => {
-                await saveSettings({ notificationHour: h, notificationMinute: m });
-                setSavedAt(Date.now());
+                await saveSettings({
+                  notificationHour: h,
+                  notificationMinute: m,
+                });
+                setSaving("saved");
+                setTimeout(() => setSaving("idle"), 1000);
               });
             }}
-            className="bg-transparent outline-none num"
+            className="bg-transparent outline-none font-medium num"
           />
-        </FieldRow>
-        <p className="text-xs px-3 pb-3" style={{ color: "var(--color-text-muted)" }}>
-          Web har ikke native notifikationer på iOS Safari. Værdien gemmes men bruges ikke lige nu — kommer i Fase 2 via email eller web-push.
+        </Row>
+        <p className="text-xs text-[var(--color-fg-dim)] px-0.5 pt-2">
+          Påmindelser virker ikke på iOS Safari web. Værdien gemmes men bruges ikke lige nu.
         </p>
       </Section>
 
-      <Section title="Default nikotin-værdier" icon="🍃">
-        <FieldRow label="Snus mg/stk">
-          <input
-            type="number"
-            inputMode="decimal"
-            step="0.5"
-            value={state.defaultSnusMg}
-            onChange={(e) => update("defaultSnusMg", Number(e.target.value))}
-            className="bg-transparent outline-none text-right num w-20"
-          />
-        </FieldRow>
-        <FieldRow label="Gummy mg/stk">
-          <input
-            type="number"
-            inputMode="decimal"
-            step="0.5"
-            value={state.defaultGumMg}
-            onChange={(e) => update("defaultGumMg", Number(e.target.value))}
-            className="bg-transparent outline-none text-right num w-20"
-          />
-        </FieldRow>
-      </Section>
-
-      <Section title="Session" icon="🔑">
+      <Section title="Session" icon={<Key size={14} />}>
         <a
           href="/api/logout"
-          className="block text-center py-3 text-sm font-semibold text-red-400"
+          className="flex items-center gap-2 text-sm font-medium text-[var(--color-danger)] py-1"
         >
+          <LogOut size={14} />
           Log ud
         </a>
       </Section>
 
-      <div
-        className="text-center text-xs h-5"
-        style={{ color: "var(--color-text-muted)" }}
-      >
-        {pending ? "Gemmer…" : savedAt ? "Gemt ✓" : ""}
+      <div className="h-5 flex items-center justify-center text-xs text-[var(--color-fg-muted)]">
+        {saving === "saving" && (
+          <span className="inline-flex items-center gap-1">
+            <Loader2 size={11} className="animate-spin" /> Gemmer
+          </span>
+        )}
+        {saving === "saved" && (
+          <span className="inline-flex items-center gap-1 text-[var(--color-success)]">
+            <Check size={11} /> Gemt
+          </span>
+        )}
       </div>
     </div>
   );
@@ -103,24 +126,23 @@ function Section({
   children,
 }: {
   title: string;
-  icon: string;
+  icon: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <div>
-      <div
-        className="flex items-center gap-2 px-3 pb-2 text-xs font-semibold uppercase tracking-wider"
-        style={{ color: "var(--color-text-muted)" }}
-      >
-        <span aria-hidden>{icon}</span>
+      <div className="flex items-center gap-1.5 px-1 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-fg-muted)]">
+        {icon}
         {title}
       </div>
-      <div className="card">{children}</div>
+      <div className="bg-[var(--color-bg-elev)] border border-[var(--color-border)] rounded-2xl px-4">
+        {children}
+      </div>
     </div>
   );
 }
 
-function FieldRow({
+function Row({
   label,
   children,
 }: {
@@ -128,11 +150,8 @@ function FieldRow({
   children: React.ReactNode;
 }) {
   return (
-    <div
-      className="flex items-center justify-between py-3 px-1 first:pt-0 last:pb-0"
-      style={{ borderBottom: "1px solid var(--color-border)" }}
-    >
-      <span className="text-sm">{label}</span>
+    <div className="flex items-center justify-between py-3 border-b border-[var(--color-border)] last:border-0">
+      <span className="text-sm text-[var(--color-fg-muted)]">{label}</span>
       {children}
     </div>
   );

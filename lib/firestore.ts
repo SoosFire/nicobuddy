@@ -14,10 +14,20 @@ const LOGS = "logs";
 const CONFIG = "config";
 const SETTINGS_DOC = "settings";
 
+/** Strip undefined fields — Firestore rejects undefined values. */
+function clean<T extends object>(obj: T): T {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) out[k] = v;
+  }
+  return out as T;
+}
+
 export async function getLog(date: string): Promise<DailyLog> {
   const snap = await db().collection(LOGS).doc(date).get();
   if (!snap.exists) return emptyLog(date);
-  return snap.data() as DailyLog;
+  const data = snap.data() as DailyLog;
+  return { ...emptyLog(date), ...data };
 }
 
 export async function getTodayLog(): Promise<DailyLog> {
@@ -29,13 +39,9 @@ export async function upsertLog(
   patch: Partial<DailyLog>,
 ): Promise<DailyLog> {
   const ref = db().collection(LOGS).doc(date);
+  await ref.set(clean({ ...patch, date }), { merge: true });
   const snap = await ref.get();
-  const current: DailyLog = snap.exists
-    ? (snap.data() as DailyLog)
-    : emptyLog(date);
-  const merged: DailyLog = { ...current, ...patch, date };
-  await ref.set(merged, { merge: false });
-  return merged;
+  return { ...emptyLog(date), ...(snap.data() as DailyLog) };
 }
 
 export async function listRecentLogs(limit = 30): Promise<DailyLog[]> {
@@ -44,7 +50,10 @@ export async function listRecentLogs(limit = 30): Promise<DailyLog[]> {
     .orderBy("date", "desc")
     .limit(limit)
     .get();
-  return snap.docs.map((d) => d.data() as DailyLog);
+  return snap.docs.map((d) => ({
+    ...emptyLog(d.id),
+    ...(d.data() as DailyLog),
+  }));
 }
 
 export async function addNicotineEntry(
@@ -52,7 +61,9 @@ export async function addNicotineEntry(
   entry: NicotineEntry,
 ): Promise<DailyLog> {
   const current = await getLog(date);
-  const entries = [...current.nicotineEntries, entry];
+  // Idempotent insert on id collision (should never happen with UUIDs).
+  const entries = current.nicotineEntries.filter((e) => e.id !== entry.id);
+  entries.push(entry);
   return upsertLog(date, { nicotineEntries: entries });
 }
 
@@ -85,9 +96,8 @@ export async function getSettings(): Promise<Settings> {
 
 export async function upsertSettings(patch: Partial<Settings>): Promise<Settings> {
   const ref = db().collection(CONFIG).doc(SETTINGS_DOC);
-  await ref.set(patch, { merge: true });
+  await ref.set(clean(patch), { merge: true });
   return getSettings();
 }
 
-// FieldValue export for server actions that need atomic updates (not used here but handy).
 export { FieldValue };

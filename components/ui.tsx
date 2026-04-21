@@ -2,125 +2,135 @@ import type { ReactNode } from "react";
 
 export function Card({
   title,
-  icon,
-  tint,
   action,
   children,
   className = "",
 }: {
-  title: string;
-  icon: string;
-  tint: string;
+  title?: string;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
 }) {
   return (
-    <section className={`card ${className}`}>
-      <header className="flex items-center gap-2 mb-3">
-        <span className="text-lg" aria-hidden style={{ color: tint }}>
-          {icon}
-        </span>
-        <h2
-          className="text-xs font-semibold uppercase tracking-wider"
-          style={{ color: "var(--color-text-muted)" }}
-        >
-          {title}
-        </h2>
-        <span className="ml-auto">{action}</span>
-      </header>
+    <section
+      className={`bg-[var(--color-bg-elev)] border border-[var(--color-border)] rounded-2xl p-4 ${className}`}
+    >
+      {(title || action) && (
+        <header className="flex items-center mb-3">
+          {title && (
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-fg-muted)]">
+              {title}
+            </h2>
+          )}
+          <span className="ml-auto">{action}</span>
+        </header>
+      )}
       {children}
     </section>
   );
 }
 
+export function Tile({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`bg-[var(--color-bg-3)] rounded-xl ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function Chip({
   label,
-  icon,
   selected,
-  tint = "var(--color-checkin)",
   onClick,
+  icon,
 }: {
   label: string;
-  icon?: string;
   selected: boolean;
-  tint?: string;
   onClick: () => void;
+  icon?: ReactNode;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-colors"
-      style={{
-        background: selected ? tint : "var(--color-surface-3)",
-        color: selected ? "white" : "var(--color-text)",
-      }}
+      className={`inline-flex items-center gap-1.5 px-3.5 h-9 rounded-full text-sm font-medium whitespace-nowrap transition-colors ${
+        selected
+          ? "bg-[var(--color-fg)] text-[var(--color-bg)]"
+          : "bg-[var(--color-bg-3)] text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]"
+      }`}
     >
-      {icon && <span aria-hidden>{icon}</span>}
+      {icon}
       {label}
     </button>
   );
 }
 
-export function MetricBadge({
-  icon,
-  value,
-  tint,
+export function PrimaryButton({
+  children,
+  onClick,
+  disabled,
+  type = "button",
+  className = "",
 }: {
-  icon: string;
-  value: string;
-  tint: string;
+  children: ReactNode;
+  onClick?: () => void;
+  disabled?: boolean;
+  type?: "button" | "submit";
+  className?: string;
 }) {
   return (
-    <span
-      className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium num"
-      style={{
-        background: `color-mix(in oklch, ${tint} 18%, transparent)`,
-        color: tint,
-      }}
+    <button
+      type={type}
+      onClick={onClick}
+      disabled={disabled}
+      className={`h-12 px-4 rounded-xl font-medium text-[var(--color-bg)] bg-[var(--color-fg)] disabled:opacity-40 disabled:cursor-not-allowed transition-opacity ${className}`}
     >
-      <span aria-hidden>{icon}</span>
-      {value}
-    </span>
+      {children}
+    </button>
   );
 }
 
-export function bigNumber(value: string) {
-  return (
-    <span className="rounded-display num" style={{ fontSize: "3rem" }}>
-      {value}
-    </span>
-  );
-}
-
-export function IconBtn({
-  icon,
+export function GhostButton({
+  children,
   onClick,
-  label,
-  tint = "var(--color-text)",
+  className = "",
 }: {
-  icon: string;
-  onClick: () => void;
-  label: string;
-  tint?: string;
+  children: ReactNode;
+  onClick?: () => void;
+  className?: string;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={label}
-      className="w-8 h-8 rounded-full flex items-center justify-center transition-colors"
-      style={{ color: tint }}
+      className={`h-10 px-3 rounded-lg text-sm font-medium text-[var(--color-fg-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-bg-3)] transition-colors ${className}`}
     >
-      {icon}
+      {children}
     </button>
   );
 }
 
-export function energyColor(level: number): string {
-  if (level <= 3) return "oklch(0.65 0.22 25)";
-  if (level <= 6) return "oklch(0.75 0.18 55)";
-  if (level <= 8) return "oklch(0.85 0.17 95)";
-  return "oklch(0.78 0.2 150)";
+export function MetricDot({
+  label,
+  value,
+}: {
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="flex flex-col">
+      <span className="text-[10px] uppercase tracking-[0.08em] text-[var(--color-fg-dim)] font-semibold">
+        {label}
+      </span>
+      <span className="text-sm font-medium num mt-0.5">{value}</span>
+    </div>
+  );
 }
