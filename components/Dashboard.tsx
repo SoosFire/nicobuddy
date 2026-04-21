@@ -21,6 +21,7 @@ import {
 import { Card, Chip, PrimaryButton, Tile } from "./ui";
 import { NicotineModal } from "./NicotineModal";
 import { CoachModal } from "./CoachModal";
+import { TimePicker } from "./TimePicker";
 import {
   addEntry,
   deleteEntry,
@@ -160,12 +161,7 @@ export function Dashboard({
     );
   }
 
-  function setSleepTime(field: "bedTime" | "wakeTime", hhmm: string) {
-    if (!hhmm) return;
-    const [h, m] = hhmm.split(":").map(Number);
-    const d = new Date(log.date + "T00:00:00");
-    d.setHours(h ?? 0, m ?? 0, 0, 0);
-    const iso = d.toISOString();
+  function setSleepIso(field: "bedTime" | "wakeTime", iso: string) {
     const next = { ...log, [field]: iso } as DailyLog;
     next.sleepHours = computeHours(next.bedTime, next.wakeTime);
     save(
@@ -296,7 +292,7 @@ export function Dashboard({
               iso={log.bedTime}
               date={log.date}
               onNow={() => setSleepNow("bedTime")}
-              onChange={(t) => setSleepTime("bedTime", t)}
+              onSetIso={(iso) => setSleepIso("bedTime", iso)}
             />
             <SleepTile
               icon={<Sun size={16} />}
@@ -304,7 +300,7 @@ export function Dashboard({
               iso={log.wakeTime}
               date={log.date}
               onNow={() => setSleepNow("wakeTime")}
-              onChange={(t) => setSleepTime("wakeTime", t)}
+              onSetIso={(iso) => setSleepIso("wakeTime", iso)}
             />
           </div>
           {log.sleepHours != null && (
@@ -483,17 +479,17 @@ function SleepTile({
   iso,
   date,
   onNow,
-  onChange,
+  onSetIso,
 }: {
   icon: React.ReactNode;
   label: string;
   iso?: string | null;
   date: string;
   onNow: () => void;
-  onChange: (hhmm: string) => void;
+  onSetIso: (iso: string) => void;
 }) {
+  const [picker, setPicker] = useState(false);
   const filled = !!iso;
-  const hhmm = filled ? formatTime(iso!) : "";
   return (
     <Tile className="p-3">
       <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--color-fg-muted)]">
@@ -501,22 +497,44 @@ function SleepTile({
         {label}
       </div>
       {filled ? (
-        <input
-          type="time"
-          value={hhmm}
-          onChange={(e) => onChange(e.target.value)}
-          className="bg-transparent mt-1 display num outline-none w-full"
-          style={{ fontSize: "1.5rem" }}
-        />
-      ) : (
         <button
           type="button"
-          onClick={onNow}
-          className="display text-[var(--color-accent)] mt-1 text-left"
+          onClick={() => setPicker(true)}
+          className="display text-left w-full mt-1 active:opacity-70"
           style={{ fontSize: "1.5rem" }}
         >
-          Tap nu
+          {formatTime(iso!)}
         </button>
+      ) : (
+        <div className="flex items-baseline gap-3 mt-1">
+          <button
+            type="button"
+            onClick={onNow}
+            className="display text-[var(--color-accent)] active:opacity-70"
+            style={{ fontSize: "1.5rem" }}
+          >
+            Nu
+          </button>
+          <button
+            type="button"
+            onClick={() => setPicker(true)}
+            className="ml-auto text-[11px] font-semibold text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]"
+          >
+            Vælg…
+          </button>
+        </div>
+      )}
+      {picker && (
+        <TimePicker
+          title={`${label} — vælg tid`}
+          value={iso}
+          dateYmd={date}
+          onCancel={() => setPicker(false)}
+          onSave={(newIso) => {
+            onSetIso(newIso);
+            setPicker(false);
+          }}
+        />
       )}
     </Tile>
   );

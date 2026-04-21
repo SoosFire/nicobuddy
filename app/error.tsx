@@ -19,6 +19,11 @@ export default function Error({
         <p className="text-sm text-[var(--color-fg-muted)] break-words">
           {error.message || "Ukendt fejl"}
         </p>
+        {error.digest && (
+          <p className="text-[11px] font-mono text-[var(--color-fg-dim)] break-all">
+            digest: {error.digest}
+          </p>
+        )}
         <button
           type="button"
           onClick={reset}
